@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unggah File Sederhana</title>
+    <!-- Menggunakan Bootstrap 5 agar tampilan modern dan rapi -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .preview-container {
+            display: none;
+            max-width: 300px;
+            margin-top: 15px;
+        }
+        .preview-img {
+            width: 100%;
+            height: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            
+            <div class="text-center mb-4">
+                <h2 class="fw-bold text-primary">Sistem Unggah Berkas</h2>
+                <p class="text-muted">Format: JPG, JPEG, PNG, GIF (Maks. 500KB)</p>
+            </div>
+
+            <!-- Tempat Notifikasi (Hasil Upload / Delete) -->
+            <div id="alertContainer"></div>
+
+            <!-- Form Upload -->
+            <div class="card shadow-sm mb-5">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">Pilih Berkas</h5>
+                </div>
+                <div class="card-body">
+                    <form action="upload.php" method="post" enctype="multipart/form-data">
+                        <div class="mb-3">
+                            <label for="fileToUpload" class="form-label">Pilih gambar:</label>
+                            <input class="form-control" type="file" name="fileToUpload" id="fileToUpload" onchange="previewImage()" required>
+                        </div>
+
+                        <!-- Fitur 1: Preview Sebelum Unggah -->
+                        <div id="previewContainer" class="preview-container mb-3">
+                            <p class="text-muted small mb-1">Pratinjau Gambar:</p>
+                            <img id="imgPreview" src="#" alt="Pratinjau" class="preview-img">
+                        </div>
+
+                        <button type="submit" name="submit" class="btn btn-primary w-100">Unggah Berkas</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Fitur 2: Tempat Menampilkan Hasil Upload -->
+            <h4 class="fw-bold mb-3 text-secondary">Berkas yang Telah Diunggah</h4>
+            <div class="row" id="fileListContainer">
+                <!-- Data file akan dimasukkan secara otomatis oleh JavaScript -->
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+// 1. Fungsi Preview Sebelum Upload
+function previewImage() {
+    const file = document.getElementById("fileToUpload").files[0];
+    const previewContainer = document.getElementById("previewContainer");
+    const imgPreview = document.getElementById("imgPreview");
+
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            imgPreview.src = e.target.result;
+            previewContainer.style.display = "block";
+        }
+        reader.readAsDataURL(file);
+    } else {
+        previewContainer.style.display = "none";
+    }
+}
+
+// 2. Fungsi Mengambil Daftar File dari Server (Hasil Upload)
+function loadFiles() {
+    fetch('upload.php?action=list')
+        .then(response => response.json())
+        .then(files => {
+            const container = document.getElementById('fileListContainer');
+            container.innerHTML = '';
+
+            if (files.length === 0) {
+                container.innerHTML = '<div class="col-12"><div class="alert alert-info text-center">Belum ada berkas yang diunggah.</div></div>';
+                return;
+            }
+
+            files.forEach(file => {
+                const filePath = 'uploads/' + file;
+                const cardHtml = `
+                    <div class="col-sm-6 col-md-4 mb-4">
+                        <div class="card h-100 shadow-sm">
+                            <img src="${filePath}" class="card-img-top" style="height: 150px; object-fit: cover;" alt="${file}">
+                            <div class="card-body d-flex flex-column justify-content-between">
+                                <p class="card-text text-truncate small fw-bold mb-2" title="${file}">${file}</p>
+                                <div class="d-flex gap-2">
+                                    <!-- Fitur 3: Hasil Unduh (Download) -->
+                                    <a href="${filePath}" download class="btn btn-sm btn-outline-success flex-grow-1">Unduh</a>
+                                    <!-- Fitur 4: Hasil Delete (Hapus) -->
+                                    <button onclick="deleteFile('${file}')" class="btn btn-sm btn-outline-danger">Hapus</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += cardHtml;
+            });
+        });
+}
+
+// 3. Fungsi Hapus File via AJAX
+function deleteFile(filename) {
+    if (confirm('Apakah Anda yakin ingin menghapus berkas ' + filename + '?')) {
+        fetch('upload.php?action=delete&file=' + encodeURIComponent(filename))
+            .then(response => response.text())
+            .then(result => {
+                const alertContainer = document.getElementById('alertContainer');
+                if (result === 'success') {
+                    alertContainer.innerHTML = `<div class="alert alert-success alert-dismissible fade show">Berkas berhasil dihapus!<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+                    loadFiles(); // Refresh daftar file
+                } else {
+                    alertContainer.innerHTML = `<div class="alert alert-danger alert-dismissible fade show">Gagal menghapus berkas.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+                }
+            });
+    }
+}
+
+// 4. Mengecek Status Upload dari URL Parameter
+window.onload = function() {
+    loadFiles(); // Muat file saat halaman terbuka
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const status = urlParams.get('status');
+    const msg = urlParams.get('msg');
+    const file = urlParams.get('file');
+    const alertContainer = document.getElementById('alertContainer');
+
+    if (status === 'success') {
+        alertContainer.innerHTML = `<div class="alert alert-success alert-dismissible fade show">Berkas <strong>${decodeURIComponent(file)}</strong> berhasil diunggah!<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+        // Bersihkan URL parameter agar tidak muncul terus saat di-refresh
+        window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (status === 'error') {
+        alertContainer.innerHTML = `<div class="alert alert-danger alert-dismissible fade show">${decodeURIComponent(msg)}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+}
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
